@@ -62,14 +62,16 @@ async function testSettingsAndLogUI() {
 		]
 	};
 
-	const section11 = viewInstance.renderSettingsSection(nodes11, { fixed_proxy_id: 1, log_level: 'warning' });
+	const section11 = viewInstance.renderSettingsSection(nodes11, { fixed_proxy_id: 1, log_level: 'warning', routing_mode: 'rule' });
 	const selects = section11.querySelectorAll('select');
-	assert.ok(selects.length >= 2, 'Must have logLevelSelect and fixedSelect');
-	const fixedSel = selects[0];
-	const logLevelSel = selects[1];
+	assert.ok(selects.length >= 3, 'Must have routingModeSelect, fixedSelect, and logLevelSelect');
+	const routingModeSel = selects[0];
+	const fixedSel = selects[1];
+	const logLevelSel = selects[2];
 
-	assert.strictEqual(logLevelSel.value, 'warning', 'logLevelSelect must default to warning, not the last option (debug)');
+	assert.strictEqual(routingModeSel.value, 'rule', 'routingModeSelect must default to rule');
 	assert.strictEqual(String(fixedSel.value), '1', 'fixedSelect must accurately select node 1, NOT the last node 11');
+	assert.strictEqual(logLevelSel.value, 'warning', 'logLevelSelect must default to warning, not the last option (debug)');
 	console.log('  PASS: Multi-node dropdown correctly selects node 1 without falling through to node 11');
 }
 

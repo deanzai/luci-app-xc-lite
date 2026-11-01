@@ -37,7 +37,11 @@ local DEFAULT_SETTINGS = {
     probe_concurrency = 3,
     core_source = "custom",
     asset_source = "custom",
-    log_level = "warning"
+    log_level = "warning",
+    routing_mode = "rule",
+    tproxy_enabled = "0",
+    tproxy_port = 12345,
+    dns_port = 1053
 }
 
 local function file_exists(path)
@@ -628,14 +632,34 @@ local function make_config(node, socks_port, http_port)
     if l_lvl == "info" or l_lvl == "debug" then
         l_access = ""
     end
+
+    local r_mode = setting("routing_mode") or "rule"
+    local is_global = (r_mode == "global")
+    local tp_val = setting("tproxy_enabled")
+    local is_tproxy = (tp_val == "1" or tp_val == 1 or tp_val == true or tp_val == "true")
+    local tp_port = tonumber(setting("tproxy_port") or 12345)
+    local dns_port = tonumber(setting("dns_port") or 1053)
+
     local selected = make_outbound(node, "proxy-selected")
     local fixed = make_outbound(node._fixed_proxy or node, "proxy")
-    return {
-        log = {
-            access = l_access,
-            loglevel = l_lvl
-        },
-        dns = {
+
+    -- 1. DNS 配置：全局模式下纯净海外 DoH，分流模式下国内外智能双分流
+    local dns_config
+    if is_global then
+        dns_config = {
+            servers = {
+                {
+                    address = "https://1.1.1.1/dns-query",
+                    tag = "dns-proxy",
+                    skipFallback = true,
+                    queryStrategy = "UseIPv4"
+                }
+            },
+            disableFallback = true,
+            queryStrategy = "UseIPv4"
+        }
+    else
+        dns_config = {
             servers = {
                 {
                     address = "223.5.5.5",
@@ -657,55 +681,104 @@ local function make_config(node, socks_port, http_port)
             },
             disableFallback = false,
             queryStrategy = "UseIPv4"
+        }
+    end
+
+    -- 2. 入站配置：常规 SOCKS + HTTP，透明代理启用时动态加入 TPROXY 与 DNS 入站
+    local inbounds = {
+        {
+            tag = "socks-in",
+            listen = s_host,
+            port = s_port,
+            protocol = "socks",
+            settings = {auth = "noauth", udp = true},
+            sniffing = {enabled = true, destOverride = {"http", "tls", "quic"}, routeOnly = true}
         },
-        inbounds = {
-            {
-                tag = "socks-in",
-                listen = s_host,
-                port = s_port,
-                protocol = "socks",
-                settings = {auth = "noauth", udp = true},
-                sniffing = {enabled = true, destOverride = {"http", "tls", "quic"}, routeOnly = true}
-            },
-            {
-                tag = "http-in",
-                listen = h_host,
-                port = h_port,
-                protocol = "http",
-                sniffing = {enabled = true, destOverride = {"http", "tls", "quic"}, routeOnly = true}
-            }
+        {
+            tag = "http-in",
+            listen = h_host,
+            port = h_port,
+            protocol = "http",
+            sniffing = {enabled = true, destOverride = {"http", "tls", "quic"}, routeOnly = true}
+        }
+    }
+    if is_tproxy then
+        table.insert(inbounds, {
+            tag = "tproxy-in",
+            port = tp_port,
+            protocol = "dokodemo-door",
+            settings = {network = "tcp,udp", followRedirect = true},
+            streamSettings = {sockopt = {tproxy = "tproxy"}},
+            sniffing = {enabled = true, destOverride = {"http", "tls", "quic"}, routeOnly = true}
+        })
+        table.insert(inbounds, {
+            tag = "dns-in",
+            listen = "0.0.0.0",
+            port = dns_port,
+            protocol = "dokodemo-door",
+            settings = {address = "1.1.1.1", port = 53, network = "tcp,udp"}
+        })
+    end
+
+    -- 3. 出站配置
+    local outbounds = {
+        selected,
+        fixed
+    }
+    if is_tproxy then
+        table.insert(outbounds, {tag = "dns-out", protocol = "dns"})
+    end
+    table.insert(outbounds, {tag = "direct", protocol = "freedom"})
+    table.insert(outbounds, {tag = "block", protocol = "blackhole"})
+
+    -- 4. 路由规则
+    local rules = {}
+    if is_tproxy then
+        table.insert(rules, {type = "field", inboundTag = {"dns-in"}, outboundTag = "dns-out"})
+    end
+
+    if not is_global then
+        table.insert(rules, {type = "field", ip = {"223.5.5.5", "119.29.29.29"}, port = 53, outboundTag = "direct"})
+    end
+    table.insert(rules, {type = "field", inboundTag = {"dns-proxy"}, outboundTag = "proxy-selected"})
+    table.insert(rules, {type = "field", ip = {"1.1.1.1", "1.0.0.1", "8.8.8.8"}, port = 443, outboundTag = "proxy-selected"})
+    table.insert(rules, {type = "field", domain = {"geosite:category-ads-all"}, outboundTag = "block"})
+    table.insert(rules, {type = "field", ip = {"geoip:private"}, outboundTag = "direct"})
+    table.insert(rules, {type = "field", domain = {"geosite:private"}, outboundTag = "direct"})
+    table.insert(rules, {type = "field", ip = {"192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12", "127.0.0.0/8"}, outboundTag = "direct"})
+
+    -- 健康检查与探针专用安全路由
+    table.insert(rules, (function()
+        local bypass = {"full:cp.cloudflare.com", "full:detectportal.firefox.com", "domain:ipify.org"}
+        local hh = extract_host_from_url(setting("health_url"))
+        local ph = extract_host_from_url(setting("probe_url"))
+        if hh and not hh:match("^%d+%.%d+%.%d+%.%d+$") then table.insert(bypass, "full:" .. hh) end
+        if ph and not ph:match("^%d+%.%d+%.%d+%.%d+$") and ph ~= hh then table.insert(bypass, "full:" .. ph) end
+        return {type = "field", domain = bypass, outboundTag = "proxy-selected"}
+    end)())
+
+    -- 保留特定站点固定分流（OpenAI, YouTube, Google 等）
+    table.insert(rules, {type = "field", domain = {"geosite:openai", "geosite:youtube", "geosite:twitter", "geosite:telegram", "geosite:tiktok", "geosite:netflix", "geosite:google", "geosite:facebook", "full:voice.google.com", "domain:voice.googleusercontent.com"}, outboundTag = "proxy"})
+
+    if is_global then
+        table.insert(rules, {type = "field", network = "tcp,udp", outboundTag = "proxy-selected"})
+    else
+        table.insert(rules, {type = "field", domain = {"geosite:geolocation-!cn"}, outboundTag = "proxy-selected"})
+        table.insert(rules, {type = "field", domain = {"geosite:cn"}, outboundTag = "direct"})
+        table.insert(rules, {type = "field", ip = {"geoip:cn"}, outboundTag = "direct"})
+    end
+
+    return {
+        log = {
+            access = l_access,
+            loglevel = l_lvl
         },
-        outbounds = {
-            selected,
-            fixed,
-            {tag = "direct", protocol = "freedom"},
-            {tag = "block", protocol = "blackhole"}
-        },
+        dns = dns_config,
+        inbounds = inbounds,
+        outbounds = outbounds,
         routing = {
             domainStrategy = "IPIfNonMatch",
-            rules = {
-                -- 双分流 DNS 规则：国内 DNS 直连，海外加密 DoH 走主活动代理
-                {type = "field", ip = {"223.5.5.5", "119.29.29.29"}, port = 53, outboundTag = "direct"},
-                {type = "field", inboundTag = {"dns-proxy"}, outboundTag = "proxy-selected"},
-                {type = "field", ip = {"1.1.1.1", "1.0.0.1", "8.8.8.8"}, port = 443, outboundTag = "proxy-selected"},
-                {type = "field", domain = {"geosite:category-ads-all"}, outboundTag = "block"},
-                {type = "field", ip = {"geoip:private"}, outboundTag = "direct"},
-                {type = "field", domain = {"geosite:private"}, outboundTag = "direct"},
-                {type = "field", ip = {"192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12", "127.0.0.0/8"}, outboundTag = "direct"},
-                -- 核心修复：健康检查与探针专用安全路由，强制直达活动节点，彻底防止固定节点故障导致回滚死锁
-                (function()
-                    local bypass = {"full:cp.cloudflare.com", "full:detectportal.firefox.com", "domain:ipify.org"}
-                    local hh = extract_host_from_url(setting("health_url"))
-                    local ph = extract_host_from_url(setting("probe_url"))
-                    if hh and not hh:match("^%d+%.%d+%.%d+%.%d+$") then table.insert(bypass, "full:" .. hh) end
-                    if ph and not ph:match("^%d+%.%d+%.%d+%.%d+$") and ph ~= hh then table.insert(bypass, "full:" .. ph) end
-                    return {type = "field", domain = bypass, outboundTag = "proxy-selected"}
-                end)(),
-                {type = "field", domain = {"geosite:openai", "geosite:youtube", "geosite:twitter", "geosite:telegram", "geosite:tiktok", "geosite:netflix", "geosite:google", "geosite:facebook", "full:voice.google.com", "domain:voice.googleusercontent.com"}, outboundTag = "proxy"},
-                {type = "field", domain = {"geosite:geolocation-!cn"}, outboundTag = "proxy-selected"},
-                {type = "field", domain = {"geosite:cn"}, outboundTag = "direct"},
-                {type = "field", ip = {"geoip:cn"}, outboundTag = "direct"},
-            }
+            rules = rules
         }
     }
 end
@@ -1168,9 +1241,15 @@ elseif command == "status" then
         socks_port = s_port,
         http_host = h_host,
         http_port = h_port,
+        routing_mode = setting("routing_mode") or "rule",
+        tproxy_enabled = (setting("tproxy_enabled") == "1" or setting("tproxy_enabled") == 1 or setting("tproxy_enabled") == true or setting("tproxy_enabled") == "true"),
+        tproxy_port = tonumber(setting("tproxy_port") or 12345),
+        dns_port = tonumber(setting("dns_port") or 1053),
         log_level = setting("log_level") or "warning",
         socks_listening = check_port_listening(s_port),
         http_listening = check_port_listening(h_port),
+        tproxy_listening = (setting("tproxy_enabled") == "1") and check_port_listening(tonumber(setting("tproxy_port") or 12345)) or false,
+        dns_listening = (setting("tproxy_enabled") == "1") and check_port_listening(tonumber(setting("dns_port") or 1053)) or false,
         core_status = check_core_status()
     }
     io.write(json.stringify(status, 1) .. "\n")

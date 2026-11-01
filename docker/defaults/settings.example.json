@@ -10,5 +10,9 @@
   "health_url": "http://www.gstatic.com/generate_204",
   "probe_timeout": 5,
   "probe_concurrency": 5,
-  "log_level": "warning"
+  "log_level": "warning",
+  "routing_mode": "rule",
+  "tproxy_enabled": "0",
+  "tproxy_port": 12345,
+  "dns_port": 1053
 }

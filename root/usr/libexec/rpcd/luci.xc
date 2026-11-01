@@ -24,7 +24,11 @@ local DEFAULT_SETTINGS = {
     core_source = "custom",
     asset_source = "custom",
     log_level = "warning",
-    fixed_proxy_id = 1
+    fixed_proxy_id = 1,
+    routing_mode = "rule",
+    tproxy_enabled = "0",
+    tproxy_port = 12345,
+    dns_port = 1053
 }
 
 local function read_file(path)

@@ -247,6 +247,13 @@ def generate_xray_config(settings: Dict[str, Any], nodes_data: Dict[str, Any], a
     socks_port = int(settings.get("socks_port", 7890))
     http_port = int(settings.get("http_port", 10809))
     log_level = settings.get("log_level", "warning")
+    routing_mode = settings.get("routing_mode", "rule")
+    is_global = (routing_mode == "global")
+
+    tp_enabled_val = settings.get("tproxy_enabled", "0")
+    is_tproxy = tp_enabled_val in ("1", 1, True, "true")
+    tproxy_port = int(settings.get("tproxy_port", 12345))
+    dns_port = int(settings.get("dns_port", 1053))
 
     sniffing = {
         "enabled": True,
@@ -272,6 +279,23 @@ def generate_xray_config(settings: Dict[str, Any], nodes_data: Dict[str, Any], a
         }
     ]
 
+    if is_tproxy:
+        inbounds.append({
+            "tag": "tproxy-in",
+            "port": tproxy_port,
+            "protocol": "dokodemo-door",
+            "settings": {"network": "tcp,udp", "followRedirect": True},
+            "streamSettings": {"sockopt": {"tproxy": "tproxy"}},
+            "sniffing": sniffing
+        })
+        inbounds.append({
+            "tag": "dns-in",
+            "listen": "0.0.0.0",
+            "port": dns_port,
+            "protocol": "dokodemo-door",
+            "settings": {"address": "1.1.1.1", "port": 53, "network": "tcp,udp"}
+        })
+
     # If main listener is bound to a specific non-wildcard IP, also add 127.0.0.1 loopback inbounds
     if listen_host not in ("0.0.0.0", "::", "[::]", "127.0.0.1", "::1", "[::1]"):
         inbounds.extend([
@@ -295,8 +319,9 @@ def generate_xray_config(settings: Dict[str, Any], nodes_data: Dict[str, Any], a
     # Outbounds:
     # 1. proxy-selected (current active node)
     # 2. proxy (fixed node for YouTube/OpenAI/etc.)
-    # 3. direct
-    # 4. block
+    # 3. dns-out (if tproxy enabled)
+    # 4. direct
+    # 5. block
     outbounds = []
     outbounds.append(build_outbound(active_node, "proxy-selected"))
 
@@ -311,8 +336,57 @@ def generate_xray_config(settings: Dict[str, Any], nodes_data: Dict[str, Any], a
         fixed_node = active_node
 
     outbounds.append(build_outbound(fixed_node, "proxy"))
+    if is_tproxy:
+        outbounds.append({"tag": "dns-out", "protocol": "dns"})
     outbounds.append({"tag": "direct", "protocol": "freedom"})
     outbounds.append({"tag": "block", "protocol": "blackhole", "settings": {"response": {"type": "none"}}})
+
+    # Routing rules construction
+    rules = []
+    if is_tproxy:
+        rules.append({"type": "field", "inboundTag": ["dns-in"], "outboundTag": "dns-out"})
+
+    if is_global:
+        rules.extend([
+            {"type": "field", "inboundTag": ["dns-proxy"], "outboundTag": "proxy-selected"},
+            {"type": "field", "ip": ["1.1.1.1", "1.0.0.1", "8.8.8.8"], "port": 443, "outboundTag": "proxy-selected"},
+            {"type": "field", "domain": ["geosite:category-ads-all"], "outboundTag": "block"},
+            {"type": "field", "ip": ["geoip:private"], "outboundTag": "direct"},
+            {"type": "field", "domain": ["geosite:private"], "outboundTag": "direct"},
+            {"type": "field", "ip": ["192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12", "127.0.0.0/8"], "outboundTag": "direct"},
+            {
+                "type": "field",
+                "domain": [
+                    "geosite:openai",
+                    "geosite:youtube",
+                    "geosite:twitter",
+                    "geosite:telegram",
+                    "geosite:tiktok",
+                    "geosite:netflix",
+                    "geosite:google",
+                    "geosite:facebook",
+                    "full:voice.google.com",
+                    "domain:voice.googleusercontent.com"
+                ],
+                "outboundTag": "proxy"
+            },
+            {"type": "field", "network": "tcp,udp", "outboundTag": "proxy-selected"}
+        ])
+        dns_config = {
+            "servers": [
+                {
+                    "address": "https://1.1.1.1/dns-query",
+                    "tag": "dns-proxy",
+                    "skipFallback": True,
+                    "queryStrategy": "UseIPv4"
+                }
+            ],
+            "queryStrategy": "UseIPv4",
+            "disableFallback": True
+        }
+    else:
+        rules.extend(copy.deepcopy(PRESET_ROUTING_RULES))
+        dns_config = copy.deepcopy(DNS_CONFIG)
 
     config = {
         "log": {
@@ -324,9 +398,9 @@ def generate_xray_config(settings: Dict[str, Any], nodes_data: Dict[str, Any], a
         "outbounds": outbounds,
         "routing": {
             "domainStrategy": "IPIfNonMatch",
-            "rules": copy.deepcopy(PRESET_ROUTING_RULES)
+            "rules": rules
         },
-        "dns": copy.deepcopy(DNS_CONFIG)
+        "dns": dns_config
     }
 
     return config

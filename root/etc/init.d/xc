@@ -75,12 +75,63 @@ resolve_asset_dir() {
 	return 1
 }
 
+start_tproxy() {
+	local tproxy_port="$1"
+	[ -z "$tproxy_port" ] && tproxy_port="12345"
+
+	# 1. 策略路由：将打标 1 的流量路由到本地回环 (TPROXY 要求)
+	if command -v ip >/dev/null 2>&1; then
+		while ip rule del fwmark 1 lookup 100 2>/dev/null; do :; done
+		ip rule add fwmark 1 lookup 100 2>/dev/null
+		ip route flush table 100 2>/dev/null
+		ip route add local 0.0.0.0/0 dev lo table 100 2>/dev/null
+	fi
+
+	# 2. nftables 规则
+	if command -v nft >/dev/null 2>&1; then
+		nft delete table inet xray_tproxy 2>/dev/null
+		nft -f - <<EOF
+table inet xray_tproxy {
+    chain prerouting {
+        type filter hook prerouting priority mangle; policy accept;
+        fib daddr type { local, broadcast, multicast } return
+        ip daddr { 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 255.255.255.255 } return
+        meta l4proto tcp meta mark set 1 tproxy to :${tproxy_port} accept
+        meta l4proto udp meta mark set 1 tproxy to :${tproxy_port} accept
+    }
+}
+EOF
+	fi
+}
+
+stop_tproxy() {
+	if command -v nft >/dev/null 2>&1; then
+		nft delete table inet xray_tproxy 2>/dev/null
+	fi
+	if command -v ip >/dev/null 2>&1; then
+		while ip rule del fwmark 1 lookup 100 2>/dev/null; do :; done
+		ip route flush table 100 2>/dev/null
+	fi
+}
+
 start_service() {
 	local enabled
 	enabled="$(get_setting "enabled" "1")"
 	if [ "$enabled" != "1" ]; then
 		logger -t xc -p daemon.info "Service disabled (xc.main.enabled=$enabled); skipping start."
+		stop_tproxy
 		return 0
+	fi
+
+	local tproxy_enabled
+	tproxy_enabled="$(get_setting "tproxy_enabled" "0")"
+	local tproxy_port
+	tproxy_port="$(get_setting "tproxy_port" "12345")"
+
+	if [ "$tproxy_enabled" = "1" ]; then
+		start_tproxy "$tproxy_port"
+	else
+		stop_tproxy
 	fi
 
 	mkdir -p /etc/xc/bin /etc/xc/assets /var/etc/xc /var/log || return 1
@@ -141,6 +192,7 @@ start_service() {
 }
 
 stop_service() {
+	stop_tproxy
 	return 0
 }
 
