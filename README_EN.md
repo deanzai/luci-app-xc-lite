@@ -235,7 +235,7 @@ After XC is enabled and a node is successfully selected, listeners use the curre
 - SOCKS5: `<LAN address>:7890`
 - HTTP CONNECT: `<LAN address>:10809`
 
-The address is derived from `network.lan`, not hard-coded to `192.168.6.1`. Use the status area for the actual endpoint.
+The address is derived from `network.lan`, not hard-coded to a static LAN IP. Use the status area for the actual endpoint.
 
 ### Exit IP
 
