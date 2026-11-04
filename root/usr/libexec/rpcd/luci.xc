@@ -700,13 +700,16 @@ local methods = {
                 end
             end
 
-            -- 若已启用且服务正在运行（或刚刚启用），执行 xc restart 以重新渲染配置生效
+            -- 若已启用且服务正在运行（或刚刚启用），重新生成配置并极速重启服务，绝不执行阻塞回滚
             if is_enabled then
                 local p = io.popen("pgrep -f 'xray run -c'")
                 local pid = p and p:read("*l")
                 if p then p:close() end
                 if pid then
-                    os.execute("/usr/bin/xc restart >/dev/null 2>&1")
+                    -- 重新渲染运行时配置文件，确保最新的 tproxy/routing_mode 立刻写入 config.json
+                    os.execute("/usr/bin/xc generate /var/etc/xc/config.json >/dev/null 2>&1")
+                    -- 重载 init 脚本以平滑更新 nftables / 策略路由及重启 core 进程（耗时 <0.3s，不触发 select_node 回滚）
+                    os.execute("/etc/init.d/xc restart >/dev/null 2>&1")
                 end
             end
 

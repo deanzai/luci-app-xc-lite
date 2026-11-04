@@ -607,7 +607,7 @@ return view.extend({
 				E('div', { 'class': 'cbi-value' }, [
 					E('label', { 'class': 'cbi-value-title' }, _('插件版本')),
 					E('div', { 'class': 'cbi-value-field' }, [
-						E('span', { 'style': 'font-weight:bold; color:#4b5563;' }, 'v' + (status.app_version || '1.0.24-1').replace(/^v/, ''))
+						E('span', { 'style': 'font-weight:bold; color:#4b5563;' }, 'v' + (status.app_version || '1.0.25-1').replace(/^v/, ''))
 					])
 				]),
 				E('div', { 'class': 'cbi-value' }, [
@@ -1331,8 +1331,9 @@ return view.extend({
 			'type': 'checkbox',
 			'class': 'cbi-input-checkbox',
 			'style': 'vertical-align:middle; width:18px; height:18px; margin-right:8px;',
-			'checked': isEnabled
+			'checked': isEnabled ? '' : null
 		});
+		enabledCheckbox.checked = Boolean(isEnabled);
 
 		var curRoutingMode = (settingsData && settingsData.routing_mode) || 'rule';
 		var routingModeSelect = E('select', { 'class': 'cbi-input-select', 'style': 'width:340px;' }, [
@@ -1346,8 +1347,9 @@ return view.extend({
 			'type': 'checkbox',
 			'class': 'cbi-input-checkbox',
 			'style': 'vertical-align:middle; width:18px; height:18px; margin-right:8px;',
-			'checked': isTproxy
+			'checked': isTproxy ? '' : null
 		});
+		tproxyCheckbox.checked = Boolean(isTproxy);
 		var tproxyPort = E('input', { 'type': 'number', 'class': 'cbi-input-text', 'style': 'width:100px;', 'value': (settingsData && settingsData.tproxy_port) || 12345 });
 		var dnsPort = E('input', { 'type': 'number', 'class': 'cbi-input-text', 'style': 'width:100px;', 'value': (settingsData && settingsData.dns_port) || 1053 });
 
@@ -1519,7 +1521,10 @@ return view.extend({
 						E('button', {
 							'class': 'cbi-button cbi-button-save',
 							'click': function(ev) {
-								ev.target.disabled = true;
+								ev.preventDefault();
+								var btn = ev.target;
+								btn.disabled = true;
+
 								var newSettings = {
 									enabled: enabledCheckbox.checked ? '1' : '0',
 									routing_mode: routingModeSelect.value,
@@ -1537,16 +1542,77 @@ return view.extend({
 									probe_timeout: Number(probeTimeout.value.trim()) || 5,
 									probe_concurrency: Number(probeConcurrency.value.trim()) || 3
 								};
-								callSaveSettings(newSettings, Number(fixedSelect.value)).then(function(res) {
-									ev.target.disabled = false;
-									if (res && res.code === 0) {
-										var msg = enabledCheckbox.checked 
-											? _('全局设置已成功保存！开机自启已就绪，Xray 核心已平滑重载生效。') 
-											: _('全局设置已成功保存！服务已停止并关闭开机自启。');
-										ui.addNotification(null, E('p', {}, msg), 'success');
-									} else {
-										ui.addNotification(null, E('p', {}, _('保存全局设置失败')), 'danger');
+
+								var isClosedManually = false;
+								var modalTimer = null;
+								var closeModal = function() {
+									if (modalTimer) {
+										clearTimeout(modalTimer);
+										modalTimer = null;
 									}
+									ui.hideModal();
+									btn.disabled = false;
+								};
+
+								// 弹窗防死锁与全链路超时保护 (8秒兜底关闭)
+								modalTimer = setTimeout(function() {
+									if (!isClosedManually) {
+										closeModal();
+										ui.addNotification(null, E('p', {}, _('保存请求处理较慢，已转入后台继续完成，正在刷新页面...')), 'info');
+										setTimeout(function() { window.location.reload(); }, 1200);
+									}
+								}, 8000);
+
+								ui.showModal(_('正在保存全局配置'), [
+									E('div', { 'style': 'text-align: center; padding: 24px 16px;' }, [
+										E('div', {
+											'class': 'spinning',
+											'style': 'display: inline-block; width: 36px; height: 36px; border: 4px solid #e5e7eb; border-top: 4px solid #3b82f6; border-radius: 50%; margin-bottom: 14px;'
+										}),
+										E('p', { 'style': 'font-size: 15px; font-weight: bold; margin-bottom: 6px; color: #1f2937;' }, _('正在保存设置并平滑重载 Xray 核心服务...')),
+										E('p', { 'style': 'font-size: 13px; color: #6b7280; margin-bottom: 16px;' }, _('正在应用路由模式与透明代理规则并校验连通性，请稍候...')),
+										E('div', { 'style': 'margin-top: 10px;' }, [
+											E('button', {
+												'class': 'cbi-button cbi-button-neutral',
+												'style': 'padding: 4px 14px; font-size: 12px;',
+												'click': function() {
+													isClosedManually = true;
+													closeModal();
+												}
+											}, _('关闭提示 (后台继续处理)'))
+										])
+									])
+								]);
+
+								callSaveSettings(newSettings, Number(fixedSelect.value)).then(function(res) {
+									if (isClosedManually) return;
+									if (res && res.code === 0) {
+										// 异步探活检查连通性
+										callTestHealth().then(function(hres) {
+											if (isClosedManually) return;
+											closeModal();
+											var isAlive = (hres && (hres.code === 0 || hres.alive === true));
+											if (isAlive) {
+												ui.addNotification(null, E('p', {}, _('全局设置已成功保存并生效，网络连通性正常！')), 'success');
+											} else {
+												ui.addNotification(null, E('p', {}, _('全局设置已成功保存并生效！当前代理节点连通性探测超时，请检查节点或网络。')), 'warning');
+											}
+											setTimeout(function() { window.location.reload(); }, 800);
+										}).catch(function() {
+											if (isClosedManually) return;
+											closeModal();
+											ui.addNotification(null, E('p', {}, _('全局设置已成功保存并生效！')), 'success');
+											setTimeout(function() { window.location.reload(); }, 800);
+										});
+									} else {
+										closeModal();
+										var err = (res && res.message) ? (': ' + res.message) : '';
+										ui.addNotification(null, E('p', {}, _('保存全局设置失败') + err), 'danger');
+									}
+								}).catch(function(err) {
+									if (isClosedManually) return;
+									closeModal();
+									ui.addNotification(null, E('p', {}, _('保存全局设置请求异常: ') + (err && err.message ? err.message : err)), 'danger');
 								});
 							}
 						}, _('保存全局设置'))
@@ -1634,7 +1700,7 @@ return view.extend({
 		var m = E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, [
 				_('xc 节点切换与分流管理器'),
-				E('span', { 'class': 'badge', 'style': 'background-color:#3b82f6; color:#fff; padding:2px 8px; border-radius:4px; font-size:12px; vertical-align:middle; margin-left:8px;' }, 'v' + (status.app_version || '1.0.24-1').replace(/^v/, ''))
+				E('span', { 'class': 'badge', 'style': 'background-color:#3b82f6; color:#fff; padding:2px 8px; border-radius:4px; font-size:12px; vertical-align:middle; margin-left:8px;' }, 'v' + (status.app_version || '1.0.25-1').replace(/^v/, ''))
 			]),
 			E('div', { 'class': 'cbi-map-descr' }, _('轻量级 Xray 节点切换与分流管理插件，支持 VLESS REALITY 与本地 NaiveProxy SOCKS 节点，提供全链路延迟测速、平滑切换与失败回滚。')),
 			this.renderMissingAlert(status),

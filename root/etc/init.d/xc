@@ -160,11 +160,9 @@ start_service() {
 
 	# 运行时动态配置优先保存在 /var/etc/xc/config.json (tmpfs内存盘，保护Flash)
 	local config_file="/var/etc/xc/config.json"
-	if [ ! -s "$config_file" ]; then
-		# 设备重启开机后 RAM 被清空，自动调用 xc generate 根据 UCI 重新渲染配置
-		if [ -x /usr/bin/xc ]; then
-			/usr/bin/xc generate "$config_file" >/dev/null 2>&1
-		fi
+	if [ -x /usr/bin/xc ]; then
+		# 启动或平滑重载时，依据最新 UCI 配置动态渲染运行时 config.json
+		/usr/bin/xc generate "$config_file" >/dev/null 2>&1
 	fi
 
 	# 兜底：若仍未生成，检查是否存在非符号链接的持久化静态配置
