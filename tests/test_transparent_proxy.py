@@ -77,6 +77,7 @@ class TestTransparentProxyAndGlobalRouting(unittest.TestCase):
         self.assertIn("dns-in", inbounds_by_tag)
 
         tp = inbounds_by_tag["tproxy-in"]
+        self.assertEqual(tp["listen"], "0.0.0.0")
         self.assertEqual(tp["port"], 12345)
         self.assertEqual(tp["protocol"], "dokodemo-door")
         self.assertEqual(tp["settings"]["network"], "tcp,udp")
@@ -144,6 +145,7 @@ class TestTransparentProxyAndGlobalRouting(unittest.TestCase):
         self.assertIn("ip rule add fwmark 1 lookup 100", content)
         self.assertIn("ip route add local 0.0.0.0/0 dev lo table 100", content)
         self.assertIn("tproxy to :${tproxy_port}", content)
+        self.assertIn("redirect to :${dns_port}", content)
 
     def test_xc_cli_settings_and_status(self):
         xc_file = REPO_ROOT / "root" / "usr" / "bin" / "xc"

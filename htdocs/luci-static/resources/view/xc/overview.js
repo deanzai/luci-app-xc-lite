@@ -1428,7 +1428,7 @@ return view.extend({
 							E('div', {}, [ E('span', { 'style': 'font-size:12px; color:#666;' }, _('TPROXY 端口: ')), tproxyPort ]),
 							E('div', {}, [ E('span', { 'style': 'font-size:12px; color:#666;' }, _('DNS 监听端口: ')), dnsPort ])
 						]),
-						E('div', { 'class': 'cbi-value-description' }, _('启用后在本地开启 TPROXY (默认 12345) 及 DNS (默认 1053) 入站，并通过 nftables 与策略路由 (table 100) 全自动接管流量。可完美配合主路由 FlowProxy 策略分流架构。'))
+						E('div', { 'class': 'cbi-value-description' }, _('启用后在本地开启透明代理入站 (默认 12345) 与 DNS 劫持防污染 (默认 1053)，并通过防火墙规则全自动接管局域网终端流量。'))
 					])
 				]),
 				E('div', { 'class': 'cbi-value' }, [
@@ -1699,7 +1699,7 @@ return view.extend({
 
 		var m = E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, [
-				_('xc 节点切换与分流管理器'),
+				_('XC Node Switcher & Traffic Manager'),
 				E('span', { 'class': 'badge', 'style': 'background-color:#3b82f6; color:#fff; padding:2px 8px; border-radius:4px; font-size:12px; vertical-align:middle; margin-left:8px;' }, 'v' + (status.app_version || '1.0.25-1').replace(/^v/, ''))
 			]),
 			E('div', { 'class': 'cbi-map-descr' }, _('轻量级 Xray 节点切换与分流管理插件，支持 VLESS REALITY 与本地 NaiveProxy SOCKS 节点，提供全链路延迟测速、平滑切换与失败回滚。')),

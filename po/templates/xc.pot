@@ -136,10 +136,16 @@ msgstr ""
 msgid "保存全局设置失败"
 msgstr ""
 
+msgid "保存全局设置请求异常: "
+msgstr ""
+
 msgid "保存失败: "
 msgstr ""
 
 msgid "保存节点"
+msgstr ""
+
+msgid "保存请求处理较慢，已转入后台继续完成，正在刷新页面..."
 msgstr ""
 
 msgid "停止测速"
@@ -169,10 +175,13 @@ msgstr ""
 msgid "全局基础设置 (/etc/xc/settings.json)"
 msgstr ""
 
-msgid "全局设置已成功保存！开机自启已就绪，Xray 核心已平滑重载生效。"
+msgid "全局设置已成功保存并生效！"
 msgstr ""
 
-msgid "全局设置已成功保存！服务已停止并关闭开机自启。"
+msgid "全局设置已成功保存并生效！当前代理节点连通性探测超时，请检查节点或网络。"
+msgstr ""
+
+msgid "全局设置已成功保存并生效，网络连通性正常！"
 msgstr ""
 
 msgid "全部节点测速已完成！"
@@ -244,7 +253,7 @@ msgstr ""
 msgid "启用 xc 代理服务并开启开机自动启动 (/etc/rc.d/S95xc)"
 msgstr ""
 
-msgid "启用后在本地开启 TPROXY (默认 12345) 及 DNS (默认 1053) 入站，并通过 nftables 与策略路由 (table 100) 全自动接管流量。可完美配合主路由 FlowProxy 策略分流架构。"
+msgid "启用后在本地开启透明代理入站 (默认 12345) 与 DNS 劫持防污染 (默认 1053)，并通过防火墙规则全自动接管局域网终端流量。"
 msgstr ""
 
 msgid "启用服务与开机自启"
@@ -463,6 +472,12 @@ msgstr ""
 msgid "正在上传中..."
 msgstr ""
 
+msgid "正在保存全局配置"
+msgstr ""
+
+msgid "正在保存设置并平滑重载 Xray 核心服务..."
+msgstr ""
+
 msgid "正在切换到节点 #"
 msgstr ""
 
@@ -485,6 +500,9 @@ msgid "正在导入..."
 msgstr ""
 
 msgid "正在平滑重载 Xray 核心服务并执行连通性校验..."
+msgstr ""
+
+msgid "正在应用路由模式与透明代理规则并校验连通性，请稍候..."
 msgstr ""
 
 msgid "正在执行 Xray 配置校验、平滑切换及全链路健康测试，请稍候..."
@@ -696,4 +714,3 @@ msgstr ""
 
 msgid "错误"
 msgstr ""
-

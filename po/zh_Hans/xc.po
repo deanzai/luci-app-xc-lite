@@ -1,5 +1,8 @@
 msgid ""
-msgstr "Content-Type: text/plain; charset=UTF-8\n"
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: luci-app-xc\n"
+"Language: zh_Hans\n"
 
 msgid " 上传并部署成功！"
 msgstr " 上传并部署成功！"
@@ -136,11 +139,17 @@ msgstr "保存全局设置"
 msgid "保存全局设置失败"
 msgstr "保存全局设置失败"
 
+msgid "保存全局设置请求异常: "
+msgstr "保存全局设置请求异常: "
+
 msgid "保存失败: "
 msgstr "保存失败: "
 
 msgid "保存节点"
 msgstr "保存节点"
+
+msgid "保存请求处理较慢，已转入后台继续完成，正在刷新页面..."
+msgstr "保存请求处理较慢，已转入后台继续完成，正在刷新页面..."
 
 msgid "停止测速"
 msgstr "停止测速"
@@ -169,11 +178,14 @@ msgstr "全局基础设置"
 msgid "全局基础设置 (/etc/xc/settings.json)"
 msgstr "全局基础设置 (/etc/xc/settings.json)"
 
-msgid "全局设置已成功保存！开机自启已就绪，Xray 核心已平滑重载生效。"
-msgstr "全局设置已成功保存！开机自启已就绪，Xray 核心已平滑重载生效。"
+msgid "全局设置已成功保存并生效！"
+msgstr "全局设置已成功保存并生效！"
 
-msgid "全局设置已成功保存！服务已停止并关闭开机自启。"
-msgstr "全局设置已成功保存！服务已停止并关闭开机自启。"
+msgid "全局设置已成功保存并生效！当前代理节点连通性探测超时，请检查节点或网络。"
+msgstr "全局设置已成功保存并生效！当前代理节点连通性探测超时，请检查节点或网络。"
+
+msgid "全局设置已成功保存并生效，网络连通性正常！"
+msgstr "全局设置已成功保存并生效，网络连通性正常！"
 
 msgid "全部节点测速已完成！"
 msgstr "全部节点测速已完成！"
@@ -244,8 +256,8 @@ msgstr "启动请求超时或异常: "
 msgid "启用 xc 代理服务并开启开机自动启动 (/etc/rc.d/S95xc)"
 msgstr "启用 xc 代理服务并开启开机自动启动 (/etc/rc.d/S95xc)"
 
-msgid "启用后在本地开启 TPROXY (默认 12345) 及 DNS (默认 1053) 入站，并通过 nftables 与策略路由 (table 100) 全自动接管流量。可完美配合主路由 FlowProxy 策略分流架构。"
-msgstr "启用后在本地开启 TPROXY (默认 12345) 及 DNS (默认 1053) 入站，并通过 nftables 与策略路由 (table 100) 全自动接管流量。可完美配合主路由 FlowProxy 策略分流架构。"
+msgid "启用后在本地开启透明代理入站 (默认 12345) 与 DNS 劫持防污染 (默认 1053)，并通过防火墙规则全自动接管局域网终端流量。"
+msgstr "启用后在本地开启透明代理入站 (默认 12345) 与 DNS 劫持防污染 (默认 1053)，并通过防火墙规则全自动接管局域网终端流量。"
 
 msgid "启用服务与开机自启"
 msgstr "启用服务与开机自启"
@@ -463,6 +475,12 @@ msgstr "检测到以下必要组件缺失："
 msgid "正在上传中..."
 msgstr "正在上传中..."
 
+msgid "正在保存全局配置"
+msgstr "正在保存全局配置"
+
+msgid "正在保存设置并平滑重载 Xray 核心服务..."
+msgstr "正在保存设置并平滑重载 Xray 核心服务..."
+
 msgid "正在切换到节点 #"
 msgstr "正在切换到节点 #"
 
@@ -486,6 +504,9 @@ msgstr "正在导入..."
 
 msgid "正在平滑重载 Xray 核心服务并执行连通性校验..."
 msgstr "正在平滑重载 Xray 核心服务并执行连通性校验..."
+
+msgid "正在应用路由模式与透明代理规则并校验连通性，请稍候..."
+msgstr "正在应用路由模式与透明代理规则并校验连通性，请稍候..."
 
 msgid "正在执行 Xray 配置校验、平滑切换及全链路健康测试，请稍候..."
 msgstr "正在执行 Xray 配置校验、平滑切换及全链路健康测试，请稍候..."
@@ -696,4 +717,3 @@ msgstr "锁定为系统内置，不再提示保底"
 
 msgid "错误"
 msgstr "错误"
-

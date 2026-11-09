@@ -282,6 +282,7 @@ def generate_xray_config(settings: Dict[str, Any], nodes_data: Dict[str, Any], a
     if is_tproxy:
         inbounds.append({
             "tag": "tproxy-in",
+            "listen": "0.0.0.0",
             "port": tproxy_port,
             "protocol": "dokodemo-door",
             "settings": {"network": "tcp,udp", "followRedirect": True},

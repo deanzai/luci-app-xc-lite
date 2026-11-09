@@ -705,6 +705,7 @@ local function make_config(node, socks_port, http_port)
     if is_tproxy then
         table.insert(inbounds, {
             tag = "tproxy-in",
+            listen = "0.0.0.0",
             port = tp_port,
             protocol = "dokodemo-door",
             settings = {network = "tcp,udp", followRedirect = true},
