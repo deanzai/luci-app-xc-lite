@@ -250,11 +250,6 @@ def generate_xray_config(settings: Dict[str, Any], nodes_data: Dict[str, Any], a
     routing_mode = settings.get("routing_mode", "rule")
     is_global = (routing_mode == "global")
 
-    tp_enabled_val = settings.get("tproxy_enabled", "0")
-    is_tproxy = tp_enabled_val in ("1", 1, True, "true")
-    tproxy_port = int(settings.get("tproxy_port", 12345))
-    dns_port = int(settings.get("dns_port", 1053))
-
     sniffing = {
         "enabled": True,
         "routeOnly": True,
@@ -278,24 +273,6 @@ def generate_xray_config(settings: Dict[str, Any], nodes_data: Dict[str, Any], a
             "sniffing": sniffing
         }
     ]
-
-    if is_tproxy:
-        inbounds.append({
-            "tag": "tproxy-in",
-            "listen": "0.0.0.0",
-            "port": tproxy_port,
-            "protocol": "dokodemo-door",
-            "settings": {"network": "tcp,udp", "followRedirect": True},
-            "streamSettings": {"sockopt": {"tproxy": "tproxy"}},
-            "sniffing": sniffing
-        })
-        inbounds.append({
-            "tag": "dns-in",
-            "listen": "0.0.0.0",
-            "port": dns_port,
-            "protocol": "dokodemo-door",
-            "settings": {"address": "1.1.1.1", "port": 53, "network": "tcp,udp"}
-        })
 
     # If main listener is bound to a specific non-wildcard IP, also add 127.0.0.1 loopback inbounds
     if listen_host not in ("0.0.0.0", "::", "[::]", "127.0.0.1", "::1", "[::1]"):
@@ -337,15 +314,11 @@ def generate_xray_config(settings: Dict[str, Any], nodes_data: Dict[str, Any], a
         fixed_node = active_node
 
     outbounds.append(build_outbound(fixed_node, "proxy"))
-    if is_tproxy:
-        outbounds.append({"tag": "dns-out", "protocol": "dns"})
     outbounds.append({"tag": "direct", "protocol": "freedom"})
     outbounds.append({"tag": "block", "protocol": "blackhole", "settings": {"response": {"type": "none"}}})
 
     # Routing rules construction
     rules = []
-    if is_tproxy:
-        rules.append({"type": "field", "inboundTag": ["dns-in"], "outboundTag": "dns-out"})
 
     if is_global:
         rules.extend([

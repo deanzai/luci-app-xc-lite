@@ -25,10 +25,7 @@ local DEFAULT_SETTINGS = {
     asset_source = "custom",
     log_level = "warning",
     fixed_proxy_id = 1,
-    routing_mode = "rule",
-    tproxy_enabled = "0",
-    tproxy_port = 12345,
-    dns_port = 1053
+    routing_mode = "rule"
 }
 
 local function read_file(path)
@@ -308,7 +305,7 @@ local function sync_json_compat(nodes_payload, settings_payload)
     end
 end
 
-local APP_VERSION = "1.0.25-1"
+local APP_VERSION = "1.0.26-1"
 
 local methods = {
     get_status = function()
@@ -706,9 +703,9 @@ local methods = {
                 local pid = p and p:read("*l")
                 if p then p:close() end
                 if pid then
-                    -- 重新渲染运行时配置文件，确保最新的 tproxy/routing_mode 立刻写入 config.json
+                    -- 重新渲染运行时配置文件，确保最新的 routing_mode 立刻写入 config.json
                     os.execute("/usr/bin/xc generate /var/etc/xc/config.json >/dev/null 2>&1")
-                    -- 重载 init 脚本以平滑更新 nftables / 策略路由及重启 core 进程（耗时 <0.3s，不触发 select_node 回滚）
+                    -- 重载 init 脚本以平滑重启 core 进程（耗时 <0.3s，不触发 select_node 回滚）
                     os.execute("/etc/init.d/xc restart >/dev/null 2>&1")
                 end
             end

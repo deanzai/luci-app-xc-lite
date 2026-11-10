@@ -21,7 +21,7 @@ local COMPAT_CURRENT = ROOT .. "/current"
 local PREV_CONFIG = VAR_DIR .. "/config.previous"
 local PREV_CURRENT = VAR_DIR .. "/current.previous"
 
-local APP_VERSION = "1.0.25-1"
+local APP_VERSION = "1.0.26-1"
 
 local DEFAULT_SETTINGS = {
     enabled = "1",
@@ -38,10 +38,7 @@ local DEFAULT_SETTINGS = {
     core_source = "custom",
     asset_source = "custom",
     log_level = "warning",
-    routing_mode = "rule",
-    tproxy_enabled = "0",
-    tproxy_port = 12345,
-    dns_port = 1053
+    routing_mode = "rule"
 }
 
 local function file_exists(path)
@@ -635,10 +632,6 @@ local function make_config(node, socks_port, http_port)
 
     local r_mode = setting("routing_mode") or "rule"
     local is_global = (r_mode == "global")
-    local tp_val = setting("tproxy_enabled")
-    local is_tproxy = (tp_val == "1" or tp_val == 1 or tp_val == true or tp_val == "true")
-    local tp_port = tonumber(setting("tproxy_port") or 12345)
-    local dns_port = tonumber(setting("dns_port") or 1053)
 
     local selected = make_outbound(node, "proxy-selected")
     local fixed = make_outbound(node._fixed_proxy or node, "proxy")
@@ -684,7 +677,7 @@ local function make_config(node, socks_port, http_port)
         }
     end
 
-    -- 2. 入站配置：常规 SOCKS + HTTP，透明代理启用时动态加入 TPROXY 与 DNS 入站
+    -- 2. 入站配置：常规 SOCKS + HTTP
     local inbounds = {
         {
             tag = "socks-in",
@@ -702,41 +695,17 @@ local function make_config(node, socks_port, http_port)
             sniffing = {enabled = true, destOverride = {"http", "tls", "quic"}, routeOnly = true}
         }
     }
-    if is_tproxy then
-        table.insert(inbounds, {
-            tag = "tproxy-in",
-            listen = "0.0.0.0",
-            port = tp_port,
-            protocol = "dokodemo-door",
-            settings = {network = "tcp,udp", followRedirect = true},
-            streamSettings = {sockopt = {tproxy = "tproxy"}},
-            sniffing = {enabled = true, destOverride = {"http", "tls", "quic"}, routeOnly = true}
-        })
-        table.insert(inbounds, {
-            tag = "dns-in",
-            listen = "0.0.0.0",
-            port = dns_port,
-            protocol = "dokodemo-door",
-            settings = {address = "1.1.1.1", port = 53, network = "tcp,udp"}
-        })
-    end
 
     -- 3. 出站配置
     local outbounds = {
         selected,
-        fixed
+        fixed,
+        {tag = "direct", protocol = "freedom"},
+        {tag = "block", protocol = "blackhole"}
     }
-    if is_tproxy then
-        table.insert(outbounds, {tag = "dns-out", protocol = "dns"})
-    end
-    table.insert(outbounds, {tag = "direct", protocol = "freedom"})
-    table.insert(outbounds, {tag = "block", protocol = "blackhole"})
 
     -- 4. 路由规则
     local rules = {}
-    if is_tproxy then
-        table.insert(rules, {type = "field", inboundTag = {"dns-in"}, outboundTag = "dns-out"})
-    end
 
     if not is_global then
         table.insert(rules, {type = "field", ip = {"223.5.5.5", "119.29.29.29"}, port = 53, outboundTag = "direct"})
@@ -1244,14 +1213,9 @@ elseif command == "status" then
         http_host = h_host,
         http_port = h_port,
         routing_mode = setting("routing_mode") or "rule",
-        tproxy_enabled = (setting("tproxy_enabled") == "1" or setting("tproxy_enabled") == 1 or setting("tproxy_enabled") == true or setting("tproxy_enabled") == "true"),
-        tproxy_port = tonumber(setting("tproxy_port") or 12345),
-        dns_port = tonumber(setting("dns_port") or 1053),
         log_level = setting("log_level") or "warning",
         socks_listening = check_port_listening(s_port),
         http_listening = check_port_listening(h_port),
-        tproxy_listening = (setting("tproxy_enabled") == "1") and check_port_listening(tonumber(setting("tproxy_port") or 12345)) or false,
-        dns_listening = (setting("tproxy_enabled") == "1") and check_port_listening(tonumber(setting("dns_port") or 1053)) or false,
         core_status = check_core_status()
     }
     io.write(json.stringify(status, 1) .. "\n")

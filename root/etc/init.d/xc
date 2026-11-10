@@ -75,45 +75,8 @@ resolve_asset_dir() {
 	return 1
 }
 
-start_tproxy() {
-	local tproxy_port="$1"
-	local dns_port="$2"
-	[ -z "$tproxy_port" ] && tproxy_port="12345"
-	[ -z "$dns_port" ] && dns_port="1053"
-
-	# 1. 策略路由：将打标 1 的流量路由到本地回环 (TPROXY 要求)
-	if command -v ip >/dev/null 2>&1; then
-		while ip rule del fwmark 1 lookup 100 2>/dev/null; do :; done
-		ip rule add fwmark 1 lookup 100 2>/dev/null
-		ip route flush table 100 2>/dev/null
-		ip route add local 0.0.0.0/0 dev lo table 100 2>/dev/null
-	fi
-
-	# 2. nftables 规则 (兼顾 DNS 劫持防污染、TCP 重定向与 UDP TPROXY 代理)
-	if command -v nft >/dev/null 2>&1; then
-		nft delete table inet xray_tproxy 2>/dev/null
-		nft -f - <<EOF
-table inet xray_tproxy {
-    chain dstnat {
-        type nat hook prerouting priority dstnat; policy accept;
-        meta l4proto { tcp, udp } th dport 53 redirect to :${dns_port}
-        fib daddr type { local, broadcast, multicast } return
-        ip daddr { 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 255.255.255.255 } return
-        meta l4proto tcp redirect to :${tproxy_port}
-    }
-    chain prerouting {
-        type filter hook prerouting priority mangle; policy accept;
-        meta l4proto { tcp, udp } th dport 53 return
-        fib daddr type { local, broadcast, multicast } return
-        ip daddr { 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 255.255.255.255 } return
-        meta l4proto udp meta mark set 1 tproxy to :${tproxy_port} accept
-    }
-}
-EOF
-	fi
-}
-
-stop_tproxy() {
+cleanup_legacy_tproxy() {
+	# 防御性清理存量版本遗留的 nftables 规则表与策略路由
 	if command -v nft >/dev/null 2>&1; then
 		nft delete table inet xray_tproxy 2>/dev/null
 	fi
@@ -124,25 +87,13 @@ stop_tproxy() {
 }
 
 start_service() {
+	cleanup_legacy_tproxy
+
 	local enabled
 	enabled="$(get_setting "enabled" "1")"
 	if [ "$enabled" != "1" ]; then
 		logger -t xc -p daemon.info "Service disabled (xc.main.enabled=$enabled); skipping start."
-		stop_tproxy
 		return 0
-	fi
-
-	local tproxy_enabled
-	tproxy_enabled="$(get_setting "tproxy_enabled" "0")"
-	local tproxy_port
-	tproxy_port="$(get_setting "tproxy_port" "12345")"
-	local dns_port
-	dns_port="$(get_setting "dns_port" "1053")"
-
-	if [ "$tproxy_enabled" = "1" ]; then
-		start_tproxy "$tproxy_port" "$dns_port"
-	else
-		stop_tproxy
 	fi
 
 	mkdir -p /etc/xc/bin /etc/xc/assets /var/etc/xc /var/log || return 1
@@ -201,7 +152,7 @@ start_service() {
 }
 
 stop_service() {
-	stop_tproxy
+	cleanup_legacy_tproxy
 	return 0
 }
 

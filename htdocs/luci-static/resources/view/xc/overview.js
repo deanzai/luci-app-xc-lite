@@ -585,12 +585,6 @@ return view.extend({
 		var httpStatus = (status && status.http_listening) ? _('正常监听') : _('未监听');
 
 		var modeText = (status && status.routing_mode === 'global') ? _('全局代理') : _('规则分流');
-		var tpText = '';
-		if (status && status.tproxy_enabled) {
-			var tpStatus = status.tproxy_listening ? _('正常监听') : _('未监听');
-			var dnsStatus = status.dns_listening ? _('正常监听') : _('未监听');
-			tpText = ' | TPROXY: :' + (status.tproxy_port || 12345) + ' (' + tpStatus + ') | DNS: :' + (status.dns_port || 1053) + ' (' + dnsStatus + ')';
-		}
 
 		var cs = status && status.core_status;
 		var coreStatusText = (cs && cs.ready)
@@ -607,7 +601,7 @@ return view.extend({
 				E('div', { 'class': 'cbi-value' }, [
 					E('label', { 'class': 'cbi-value-title' }, _('插件版本')),
 					E('div', { 'class': 'cbi-value-field' }, [
-						E('span', { 'style': 'font-weight:bold; color:#4b5563;' }, 'v' + (status.app_version || '1.0.25-1').replace(/^v/, ''))
+						E('span', { 'style': 'font-weight:bold; color:#4b5563;' }, 'v' + (status.app_version || '1.0.26-1').replace(/^v/, ''))
 					])
 				]),
 				E('div', { 'class': 'cbi-value' }, [
@@ -748,7 +742,7 @@ return view.extend({
 				E('div', { 'class': 'cbi-value' }, [
 					E('label', { 'class': 'cbi-value-title' }, _('客户端监听端口')),
 					E('div', { 'class': 'cbi-value-field' }, [
-						E('span', {}, 'SOCKS5: ' + sHost + ':' + sPort + ' (' + socksStatus + ') | HTTP: ' + hHost + ':' + hPort + ' (' + httpStatus + ')' + tpText + ' | DNS: 1.1.1.1 DoH (防泄露)')
+						E('span', {}, 'SOCKS5: ' + sHost + ':' + sPort + ' (' + socksStatus + ') | HTTP: ' + hHost + ':' + hPort + ' (' + httpStatus + ') | DNS: 1.1.1.1 DoH (防泄露)')
 					])
 				])
 			])
@@ -1342,17 +1336,6 @@ return view.extend({
 		]);
 		routingModeSelect.value = curRoutingMode;
 
-		var isTproxy = (settingsData && settingsData.tproxy_enabled !== undefined) ? (settingsData.tproxy_enabled === '1' || settingsData.tproxy_enabled === 1 || settingsData.tproxy_enabled === true || settingsData.tproxy_enabled === 'true') : false;
-		var tproxyCheckbox = E('input', {
-			'type': 'checkbox',
-			'class': 'cbi-input-checkbox',
-			'style': 'vertical-align:middle; width:18px; height:18px; margin-right:8px;',
-			'checked': isTproxy ? '' : null
-		});
-		tproxyCheckbox.checked = Boolean(isTproxy);
-		var tproxyPort = E('input', { 'type': 'number', 'class': 'cbi-input-text', 'style': 'width:100px;', 'value': (settingsData && settingsData.tproxy_port) || 12345 });
-		var dnsPort = E('input', { 'type': 'number', 'class': 'cbi-input-text', 'style': 'width:100px;', 'value': (settingsData && settingsData.dns_port) || 1053 });
-
 		var socksHost = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'style': 'width:180px;', 'value': (settingsData && settingsData.socks_host) || (settingsData && settingsData.listen_host) || '127.0.0.1' });
 		var socksPort = E('input', { 'type': 'number', 'class': 'cbi-input-text', 'style': 'width:100px;', 'value': (settingsData && settingsData.socks_port) || 7890 });
 
@@ -1415,20 +1398,6 @@ return view.extend({
 					E('div', { 'class': 'cbi-value-field' }, [
 						routingModeSelect,
 						E('div', { 'class': 'cbi-value-description' }, _('【规则分流】：国内域名与 IP 直连，海外流量走当前节点，启用智能双分流 DNS；【全局代理】：所有非私网流量统一走代理节点，使用纯净海外 DoH 解析（防 DNS 污染）。两种模式下若配置了固定分流节点，YouTube/OpenAI/Google 等特定站点均优先走固定节点。'))
-					])
-				]),
-				E('div', { 'class': 'cbi-value' }, [
-					E('label', { 'class': 'cbi-value-title' }, E('strong', {}, _('透明代理服务 (TPROXY)'))),
-					E('div', { 'class': 'cbi-value-field' }, [
-						E('label', { 'style': 'display:inline-flex; align-items:center; cursor:pointer; font-weight:bold;' }, [
-							tproxyCheckbox,
-							_('开启 Dokodemo-door 透明代理与 DNS 接管服务')
-						]),
-						E('div', { 'style': 'margin-top:10px; display:flex; gap:16px; align-items:center; flex-wrap:wrap;' }, [
-							E('div', {}, [ E('span', { 'style': 'font-size:12px; color:#666;' }, _('TPROXY 端口: ')), tproxyPort ]),
-							E('div', {}, [ E('span', { 'style': 'font-size:12px; color:#666;' }, _('DNS 监听端口: ')), dnsPort ])
-						]),
-						E('div', { 'class': 'cbi-value-description' }, _('启用后在本地开启透明代理入站 (默认 12345) 与 DNS 劫持防污染 (默认 1053)，并通过防火墙规则全自动接管局域网终端流量。'))
 					])
 				]),
 				E('div', { 'class': 'cbi-value' }, [
@@ -1528,9 +1497,6 @@ return view.extend({
 								var newSettings = {
 									enabled: enabledCheckbox.checked ? '1' : '0',
 									routing_mode: routingModeSelect.value,
-									tproxy_enabled: tproxyCheckbox.checked ? '1' : '0',
-									tproxy_port: Number(tproxyPort.value) || 12345,
-									dns_port: Number(dnsPort.value) || 1053,
 									socks_host: socksHost.value.trim(),
 									socks_port: Number(socksPort.value.trim()),
 									http_host: httpHost.value.trim(),
@@ -1700,7 +1666,7 @@ return view.extend({
 		var m = E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, [
 				_('XC Node Switcher & Traffic Manager'),
-				E('span', { 'class': 'badge', 'style': 'background-color:#3b82f6; color:#fff; padding:2px 8px; border-radius:4px; font-size:12px; vertical-align:middle; margin-left:8px;' }, 'v' + (status.app_version || '1.0.25-1').replace(/^v/, ''))
+				E('span', { 'class': 'badge', 'style': 'background-color:#3b82f6; color:#fff; padding:2px 8px; border-radius:4px; font-size:12px; vertical-align:middle; margin-left:8px;' }, 'v' + (status.app_version || '1.0.26-1').replace(/^v/, ''))
 			]),
 			E('div', { 'class': 'cbi-map-descr' }, _('轻量级 Xray 节点切换与分流管理插件，支持 VLESS REALITY 与本地 NaiveProxy SOCKS 节点，提供全链路延迟测速、平滑切换与失败回滚。')),
 			this.renderMissingAlert(status),
