@@ -5,7 +5,7 @@ LUCI_DEPENDS:=+luci-base +rpcd +rpcd-mod-file +xray-core +curl +netstat +libuci-
 LUCI_PKGARCH:=all
 
 PKG_NAME:=luci-app-xc
-PKG_VERSION:=1.0.26
+PKG_VERSION:=1.0.27
 PKG_RELEASE:=1
 PKG_LICENSE:=MIT
 

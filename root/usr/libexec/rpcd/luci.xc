@@ -305,7 +305,7 @@ local function sync_json_compat(nodes_payload, settings_payload)
     end
 end
 
-local APP_VERSION = "1.0.26-1"
+local APP_VERSION = "1.0.27-1"
 
 local methods = {
     get_status = function()

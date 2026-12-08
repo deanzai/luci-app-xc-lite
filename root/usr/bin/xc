@@ -21,7 +21,7 @@ local COMPAT_CURRENT = ROOT .. "/current"
 local PREV_CONFIG = VAR_DIR .. "/config.previous"
 local PREV_CURRENT = VAR_DIR .. "/current.previous"
 
-local APP_VERSION = "1.0.26-1"
+local APP_VERSION = "1.0.27-1"
 
 local DEFAULT_SETTINGS = {
     enabled = "1",
@@ -465,7 +465,7 @@ end
 local function wait_for_probe_listener(port)
     local ok, nixio = pcall(require, "nixio")
     if ok and nixio and nixio.socket then
-        for _ = 1, 30 do
+        for _ = 1, 50 do
             local s = nixio.socket("inet", "stream")
             if s then
                 s:setblocking(false)
@@ -794,7 +794,7 @@ end
 local function probe(node, port, timeout_sec)
     local timeout = tonumber(timeout_sec) or tonumber(setting("probe_timeout")) or 5
     if timeout < 1 then timeout = 1 elseif timeout > 15 then timeout = 15 end
-    local connect_timeout = (timeout > 2) and 3 or (timeout > 1 and 2 or 1)
+    local connect_timeout = timeout
 
     local target_url = setting("probe_url") or "http://www.gstatic.com/generate_204"
     local proxy_host = setting("proxy_host") or "127.0.0.1"
@@ -810,6 +810,12 @@ local function probe(node, port, timeout_sec)
     local config = "/tmp/xc-probe-" .. tostring(node.id) .. ".json"
     local log = "/tmp/xc-probe-" .. tostring(node.id) .. ".log"
     local pidfile = "/tmp/xc-probe-" .. tostring(node.id) .. ".pid"
+
+    -- 清理可能残留的旧测速进程，防止端口占用导致启动失败
+    local old_pid = read(pidfile)
+    if old_pid and old_pid:match("^%d+$") then
+        os.execute("kill -9 " .. old_pid .. " >/dev/null 2>&1")
+    end
 
     local probe_config = make_probe_config(node, port)
     write(config, json.stringify(probe_config, 1))
