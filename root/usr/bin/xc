@@ -21,7 +21,7 @@ local COMPAT_CURRENT = ROOT .. "/current"
 local PREV_CONFIG = VAR_DIR .. "/config.previous"
 local PREV_CURRENT = VAR_DIR .. "/current.previous"
 
-local APP_VERSION = "1.0.27-1"
+local APP_VERSION = "1.0.28-1"
 
 local DEFAULT_SETTINGS = {
     enabled = "1",
@@ -38,7 +38,8 @@ local DEFAULT_SETTINGS = {
     core_source = "custom",
     asset_source = "custom",
     log_level = "warning",
-    routing_mode = "rule"
+    routing_mode = "rule",
+    doh_servers = "https://1.1.1.1/dns-query"
 }
 
 local function file_exists(path)
@@ -619,6 +620,24 @@ local function extract_host_from_url(url)
     return host
 end
 
+local function parse_doh_servers(raw)
+    local list = {}
+    local seen = {}
+    if type(raw) == "string" then
+        for token in raw:gmatch("[^%s,;]+") do
+            local u = token:gsub("^%s+", ""):gsub("%s+$", "")
+            if u ~= "" and not seen[u] then
+                seen[u] = true
+                table.insert(list, u)
+            end
+        end
+    end
+    if #list == 0 then
+        table.insert(list, "https://1.1.1.1/dns-query")
+    end
+    return list
+end
+
 local function make_config(node, socks_port, http_port)
     local s_host = setting("socks_host") or setting("listen_host")
     local s_port = tonumber(socks_port or setting("socks_port") or 7890)
@@ -636,46 +655,62 @@ local function make_config(node, socks_port, http_port)
     local selected = make_outbound(node, "proxy-selected")
     local fixed = make_outbound(node._fixed_proxy or node, "proxy")
 
-    -- 1. DNS 配置：全局模式下纯净海外 DoH，分流模式下国内外智能双分流
-    local dns_config
-    if is_global then
-        dns_config = {
-            servers = {
-                {
-                    address = "https://1.1.1.1/dns-query",
-                    tag = "dns-proxy",
-                    skipFallback = true,
-                    queryStrategy = "UseIPv4"
-                }
-            },
-            disableFallback = true,
-            queryStrategy = "UseIPv4"
-        }
-    else
-        dns_config = {
-            servers = {
-                {
-                    address = "223.5.5.5",
-                    port = 53,
-                    domains = {
-                        "geosite:cn"
-                    },
-                    expectIPs = {
-                        "geoip:cn"
-                    },
-                    skipFallback = true
-                },
-                {
-                    address = "https://1.1.1.1/dns-query",
-                    tag = "dns-proxy",
-                    skipFallback = false,
-                    queryStrategy = "UseIPv4"
-                }
-            },
-            disableFallback = false,
-            queryStrategy = "UseIPv4"
-        }
+    -- 1. DNS 配置：支持多 DoH 列表、引导解析防死循环及国内外智能分流
+    local doh_list = parse_doh_servers(setting("doh_servers"))
+    local bootstrap_domains = {}
+    local bootstrap_seen = {}
+    for _, url in ipairs(doh_list) do
+        local host = extract_host_from_url(url)
+        if host and not host:match("^%d+%.%d+%.%d+%.%d+$") and not host:match(":") then
+            local dom = "full:" .. host
+            if not bootstrap_seen[dom] then
+                bootstrap_seen[dom] = true
+                table.insert(bootstrap_domains, dom)
+            end
+        end
     end
+
+    local dns_servers = {}
+    if #bootstrap_domains > 0 then
+        table.insert(dns_servers, {
+            address = "223.5.5.5",
+            port = 53,
+            domains = bootstrap_domains,
+            skipFallback = true
+        })
+    end
+
+    if not is_global then
+        table.insert(dns_servers, {
+            address = "223.5.5.5",
+            port = 53,
+            domains = {
+                "geosite:cn"
+            },
+            expectIPs = {
+                "geoip:cn"
+            },
+            skipFallback = true
+        })
+    end
+
+    local dns_proxy_tags = {}
+    for idx, url in ipairs(doh_list) do
+        local tag = "dns-proxy-" .. tostring(idx)
+        table.insert(dns_proxy_tags, tag)
+        table.insert(dns_servers, {
+            address = url,
+            tag = tag,
+            skipFallback = false,
+            queryStrategy = "UseIPv4"
+        })
+    end
+
+    local dns_config = {
+        servers = dns_servers,
+        disableFallback = (is_global and #doh_list == 1),
+        queryStrategy = "UseIPv4"
+    }
 
     -- 2. 入站配置：常规 SOCKS + HTTP
     local inbounds = {
@@ -707,10 +742,10 @@ local function make_config(node, socks_port, http_port)
     -- 4. 路由规则
     local rules = {}
 
-    if not is_global then
+    if (not is_global) or (#bootstrap_domains > 0) then
         table.insert(rules, {type = "field", ip = {"223.5.5.5", "119.29.29.29"}, port = 53, outboundTag = "direct"})
     end
-    table.insert(rules, {type = "field", inboundTag = {"dns-proxy"}, outboundTag = "proxy-selected"})
+    table.insert(rules, {type = "field", inboundTag = dns_proxy_tags, outboundTag = "proxy-selected"})
     table.insert(rules, {type = "field", ip = {"1.1.1.1", "1.0.0.1", "8.8.8.8"}, port = 443, outboundTag = "proxy-selected"})
     table.insert(rules, {type = "field", domain = {"geosite:category-ads-all"}, outboundTag = "block"})
     table.insert(rules, {type = "field", ip = {"geoip:private"}, outboundTag = "direct"})

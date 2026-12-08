@@ -601,7 +601,7 @@ return view.extend({
 				E('div', { 'class': 'cbi-value' }, [
 					E('label', { 'class': 'cbi-value-title' }, _('插件版本')),
 					E('div', { 'class': 'cbi-value-field' }, [
-						E('span', { 'style': 'font-weight:bold; color:#4b5563;' }, 'v' + (status.app_version || '1.0.27-1').replace(/^v/, ''))
+						E('span', { 'style': 'font-weight:bold; color:#4b5563;' }, 'v' + (status.app_version || '1.0.28-1').replace(/^v/, ''))
 					])
 				]),
 				E('div', { 'class': 'cbi-value' }, [
@@ -1344,6 +1344,12 @@ return view.extend({
 
 		var proxyHost = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'value': (settingsData && settingsData.proxy_host) || '127.0.0.1' });
 		var probeUrl = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'value': (settingsData && settingsData.probe_url) || 'http://www.gstatic.com/generate_204' });
+		var dohServers = E('textarea', {
+			'class': 'cbi-input-textarea',
+			'rows': '3',
+			'style': 'width:100%; max-width:520px; font-family:monospace; font-size:12px;',
+			'placeholder': 'https://1.1.1.1/dns-query'
+		}, (settingsData && settingsData.doh_servers) || 'https://1.1.1.1/dns-query');
 		var healthUrl = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'value': (settingsData && settingsData.health_url) || 'http://www.gstatic.com/generate_204' });
 		var probeTimeout = E('input', { 'type': 'number', 'class': 'cbi-input-text', 'style': 'width:100px;', 'value': (settingsData && settingsData.probe_timeout) || 5 });
 		var probeConcurrency = E('input', { 'type': 'number', 'class': 'cbi-input-text', 'style': 'width:100px;', 'value': (settingsData && settingsData.probe_concurrency) || 3 });
@@ -1471,6 +1477,13 @@ return view.extend({
 					E('div', { 'class': 'cbi-value-field' }, healthUrl)
 				]),
 				E('div', { 'class': 'cbi-value' }, [
+					E('label', { 'class': 'cbi-value-title' }, _('DoH 服务器列表 (doh_servers)')),
+					E('div', { 'class': 'cbi-value-field' }, [
+						dohServers,
+						E('div', { 'class': 'cbi-value-description' }, _('支持填写多个海外 DoH 服务器地址（使用空格、逗号或换行分隔），Xray 将按顺序依次回退，并自动提取域名走国内 DNS 引导解析防止死循环。'))
+					])
+				]),
+				E('div', { 'class': 'cbi-value' }, [
 					E('label', { 'class': 'cbi-value-title' }, _('固定分流节点 (fixed_proxy_id)')),
 					E('div', { 'class': 'cbi-value-field' }, [
 						fixedSelect,
@@ -1504,6 +1517,7 @@ return view.extend({
 									log_level: logLevelSelect.value,
 									proxy_host: proxyHost.value.trim(),
 									probe_url: probeUrl.value.trim(),
+									doh_servers: dohServers.value.trim().replace(/[\r\n,;]+/g, ' ').replace(/\s+/g, ' '),
 									health_url: healthUrl.value.trim(),
 									probe_timeout: Number(probeTimeout.value.trim()) || 5,
 									probe_concurrency: Number(probeConcurrency.value.trim()) || 3
@@ -1666,7 +1680,7 @@ return view.extend({
 		var m = E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, [
 				_('XC Node Switcher & Traffic Manager'),
-				E('span', { 'class': 'badge', 'style': 'background-color:#3b82f6; color:#fff; padding:2px 8px; border-radius:4px; font-size:12px; vertical-align:middle; margin-left:8px;' }, 'v' + (status.app_version || '1.0.27-1').replace(/^v/, ''))
+				E('span', { 'class': 'badge', 'style': 'background-color:#3b82f6; color:#fff; padding:2px 8px; border-radius:4px; font-size:12px; vertical-align:middle; margin-left:8px;' }, 'v' + (status.app_version || '1.0.28-1').replace(/^v/, ''))
 			]),
 			E('div', { 'class': 'cbi-map-descr' }, _('轻量级 Xray 节点切换与分流管理插件，支持 VLESS REALITY 与本地 NaiveProxy SOCKS 节点，提供全链路延迟测速、平滑切换与失败回滚。')),
 			this.renderMissingAlert(status),
